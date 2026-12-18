@@ -135,7 +135,10 @@ class LLMClient:
                 last_exc = exc
                 if attempt < len(delays):
                     time.sleep(delays[attempt])
-        raise LLMUnavailableError(f"LLM API failed after 3 attempts: {last_exc}")
+        err_msg = str(last_exc)
+        if self.settings.llm_api_key:
+            err_msg = err_msg.replace(self.settings.llm_api_key, "[REDACTED]")
+        raise LLMUnavailableError(f"LLM API failed after 3 attempts: {err_msg}")
 
     def _dispatch(self, system_prompt: str, user_prompt: str) -> tuple[str, int, int]:
         provider = self.settings.llm_provider
@@ -205,10 +208,12 @@ class LLMClient:
         )
 
     def _call_gemini(self, system_prompt: str, user_prompt: str) -> tuple[str, int, int]:
-        model = self.settings.llm_model
+        model = self.settings.llm_model.removeprefix("models/")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        headers = {"Content-Type": "application/json"}
-        params = {"key": self.settings.llm_api_key}
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.settings.llm_api_key,
+        }
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -218,8 +223,9 @@ class LLMClient:
             },
         }
         with httpx.Client(timeout=90.0) as client:
-            resp = client.post(url, headers=headers, params=params, json=payload)
-            resp.raise_for_status()
+            resp = client.post(url, headers=headers, json=payload)
+            if resp.is_error:
+                raise RuntimeError(f"Gemini HTTP {resp.status_code}: {resp.text[:400]}")
             body = resp.json()
 
         candidates = body.get("candidates", [])
