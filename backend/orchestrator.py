@@ -31,7 +31,7 @@ from backend.agent.stages import (
     run_patch_stage,
     run_triage_stage,
 )
-from backend.config import RUNS_DIR, Settings, get_settings
+from backend.config import RUNS_DIR, Settings, get_settings, with_llm_overrides
 from backend.events import EventBus
 from backend.llm import BudgetExceededError, LLMClient, LLMUnavailableError
 from backend.parsers.junit import TestResult, TestSuiteReport, find_and_parse_junit
@@ -682,9 +682,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run Verified Bug-Fix Agent on a local path or GitHub URL.")
     parser.add_argument("repo", help="Public GitHub repo URL or local repository directory")
     parser.add_argument("--run-id", default=None, help="Optional run ID")
+    parser.add_argument("--provider", default=None, help="LLM provider override (openai, anthropic, gemini)")
+    parser.add_argument("--model", default=None, help="LLM model override")
+    parser.add_argument("--api-key", default=None, help="LLM API key override (BYOK)")
+    parser.add_argument("--base-url", default=None, help="Custom OpenAI-compatible base URL")
     args = parser.parse_args()
 
-    orch = RunOrchestrator(args.repo, run_id=args.run_id)
+    settings = with_llm_overrides(
+        get_settings(),
+        provider=args.provider,
+        model=args.model,
+        api_key=args.api_key,
+        base_url=args.base_url,
+    )
+    orch = RunOrchestrator(args.repo, run_id=args.run_id, settings=settings)
 
     # Print live events to stdout in CLI mode
     orig_emit = orch.events.emit

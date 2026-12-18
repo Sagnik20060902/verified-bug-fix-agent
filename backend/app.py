@@ -16,7 +16,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from backend.config import FRONTEND_DIR, RUNS_DIR, get_settings
+from backend.config import FRONTEND_DIR, RUNS_DIR, get_settings, with_llm_overrides
 from backend.events import EventBus, load_events_from_file
 from backend.llm import LLMClient
 from backend.orchestrator import RunOrchestrator
@@ -43,6 +43,10 @@ def validate_github_url(url: str) -> str:
 
 class CreateRunRequest(BaseModel):
     repo_url: str
+    llm_provider: str | None = None
+    llm_model: str | None = None
+    llm_api_key: str | None = None
+    llm_base_url: str | None = None
 
 
 class RunState:
@@ -118,15 +122,16 @@ async def healthz() -> JSONResponse:
     settings = get_settings()
     docker_ok, docker_detail = check_docker_available()
     llm_ok = LLMClient(settings).is_configured()
-    healthy = (docker_ok or settings.sandbox_mode == "local") and llm_ok
+    sandbox_ready = docker_ok or settings.sandbox_mode == "local"
     return JSONResponse(
-        status_code=200 if healthy else 503,
+        status_code=200 if sandbox_ready else 503,
         content={
-            "status": "ok" if healthy else "degraded",
+            "status": "ok" if sandbox_ready else "degraded",
             "sandbox_mode": settings.sandbox_mode,
             "docker": docker_ok,
             "docker_detail": docker_detail,
-            "llm_configured": llm_ok,
+            "byok": True,
+            "server_llm_configured": llm_ok,
         },
     )
 
@@ -137,9 +142,9 @@ async def start_run(
     request: Request,
     x_access_code: str | None = Header(default=None),
 ) -> dict[str, str]:
-    settings = get_settings()
+    base_settings = get_settings()
 
-    if settings.access_code and x_access_code != settings.access_code:
+    if base_settings.access_code and x_access_code != base_settings.access_code:
         raise HTTPException(status_code=401, detail="Invalid or missing access code.")
 
     try:
@@ -147,7 +152,24 @@ async def start_run(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    if settings.sandbox_mode == "docker":
+    try:
+        run_settings = with_llm_overrides(
+            base_settings,
+            provider=body.llm_provider,
+            model=body.llm_model,
+            api_key=body.llm_api_key,
+            base_url=body.llm_base_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not LLMClient(run_settings).is_configured():
+        raise HTTPException(
+            status_code=400,
+            detail="Missing LLM API key. Enter your API key (BYOK) in the form or configure LLM_API_KEY on the server.",
+        )
+
+    if run_settings.sandbox_mode == "docker":
         docker_ok, docker_detail = check_docker_available()
         if not docker_ok:
             raise HTTPException(
@@ -162,10 +184,10 @@ async def start_run(
         )
 
     client_ip = request.client.host if request.client else "unknown"
-    if not manager.check_rate_limit(client_ip, settings.rate_limit_per_hour):
+    if not manager.check_rate_limit(client_ip, run_settings.rate_limit_per_hour):
         raise HTTPException(
             status_code=429,
-            detail=f"Rate limit exceeded ({settings.rate_limit_per_hour} runs per hour).",
+            detail=f"Rate limit exceeded ({run_settings.rate_limit_per_hour} runs per hour).",
         )
 
     run_id = uuid.uuid4().hex[:12]
@@ -182,7 +204,7 @@ async def start_run(
         orch = RunOrchestrator(
             normalized_url,
             run_id=run_id,
-            settings=settings,
+            settings=run_settings,
             event_bus=bus,
         )
         res = orch.run()

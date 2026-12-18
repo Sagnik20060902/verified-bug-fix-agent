@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import app, manager, validate_github_url
+from backend.config import Settings, with_llm_overrides
 from backend.profiles import detect_verified_profile
 
 
@@ -73,6 +74,20 @@ def test_detect_verified_profiles_and_best_effort(tmp_path: Path):
     assert be_prof.format_test_one("tests/t1.txt") == "run tests/t1.txt && echo {ok}"
 
 
+def test_with_llm_overrides_byok():
+    base = Settings(llm_provider="openai", llm_model="gpt-4o-mini", llm_api_key="")
+    s1 = with_llm_overrides(base, provider="anthropic", api_key="sk-ant-123")
+    assert s1.llm_provider == "anthropic"
+    assert s1.llm_model == "claude-3-5-sonnet-latest"
+    assert s1.llm_api_key == "sk-ant-123"
+    assert base.llm_api_key == ""
+
+    s2 = with_llm_overrides(base, provider="gemini", model="gemini-2.5-pro", api_key="AIzaTest")
+    assert s2.llm_provider == "gemini"
+    assert s2.llm_model == "gemini-2.5-pro"
+    assert s2.llm_api_key == "AIzaTest"
+
+
 def test_api_routes_validation_and_replay(monkeypatch, tmp_path):
     monkeypatch.setattr("backend.app.RUNS_DIR", tmp_path / "runs")
     client = TestClient(app)
@@ -86,18 +101,51 @@ def test_api_routes_validation_and_replay(monkeypatch, tmp_path):
     r_bad = client.post("/api/runs", json={"repo_url": "https://example.com/not-github"})
     assert r_bad.status_code == 400
 
-    # Active run lock returns 409
+    # BYOK: missing both server key and request key returns 400
     monkeypatch.setenv("SANDBOX_MODE", "local")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    r_nokey = client.post("/api/runs", json={"repo_url": "https://github.com/octocat/Hello-World"})
+    assert r_nokey.status_code == 400
+    assert "API key" in r_nokey.json()["detail"]
+
+    # BYOK: unsupported provider returns 400
+    r_bad_prov = client.post(
+        "/api/runs",
+        json={
+            "repo_url": "https://github.com/octocat/Hello-World",
+            "llm_provider": "unknown-provider",
+            "llm_api_key": "sk-test-123",
+        },
+    )
+    assert r_bad_prov.status_code == 400
+
+    # Healthcheck reports BYOK support and stays 200 in local mode even without server key
+    r_health = client.get("/healthz")
+    assert r_health.status_code == 200
+    assert r_health.json()["byok"] is True
+    assert r_health.json()["server_llm_configured"] is False
+
+    # Active run lock returns 409 when BYOK key is supplied
     manager.active_run_id = "existing123"
     try:
-        r_conflict = client.post("/api/runs", json={"repo_url": "https://github.com/octocat/Hello-World"})
+        r_conflict = client.post(
+            "/api/runs",
+            json={
+                "repo_url": "https://github.com/octocat/Hello-World",
+                "llm_provider": "anthropic",
+                "llm_api_key": "sk-ant-judge-key",
+            },
+        )
         assert r_conflict.status_code == 409
     finally:
         manager.active_run_id = None
 
     # Access code enforcement returns 401 when configured
     monkeypatch.setenv("ACCESS_CODE", "secret-judge")
-    r_unauth = client.post("/api/runs", json={"repo_url": "https://github.com/octocat/Hello-World"})
+    r_unauth = client.post(
+        "/api/runs",
+        json={"repo_url": "https://github.com/octocat/Hello-World", "llm_api_key": "sk-test"},
+    )
     assert r_unauth.status_code == 401
 
     # Replay endpoint streams stored JSONL events

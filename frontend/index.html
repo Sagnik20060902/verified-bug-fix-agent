@@ -48,7 +48,7 @@
     }
 
     .subtitle {
-      margin: 0 0 22px;
+      margin: 0 0 20px;
       color: var(--muted);
       font-size: 14px;
     }
@@ -56,12 +56,25 @@
     .input-row {
       display: flex;
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
-    input[type="url"], input[type="password"] {
-      flex: 1;
-      padding: 12px 14px;
+    .byok-row {
+      display: grid;
+      grid-template-columns: 150px 180px 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 680px) {
+      .byok-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    input[type="url"], input[type="password"], input[type="text"], select {
+      width: 100%;
+      padding: 11px 13px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -70,12 +83,42 @@
       outline: none;
     }
 
-    input[type="url"]:focus, input[type="password"]:focus {
+    .input-row input[type="url"] {
+      flex: 1;
+    }
+
+    input:focus, select:focus {
       border-color: var(--accent);
     }
 
+    .byok-hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .link-btn {
+      background: transparent;
+      border: none;
+      color: #8ab4ff;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .link-btn:hover {
+      text-decoration: underline;
+      background: transparent;
+    }
+
     button {
-      padding: 12px 20px;
+      padding: 11px 20px;
       border: none;
       border-radius: 8px;
       background: var(--accent);
@@ -276,13 +319,33 @@
 <body>
   <div class="container">
     <h1>Verified Bug-Fix Agent</h1>
-    <p class="subtitle">Paste a public GitHub repository URL. The agent proves a real bug with a failing test, fixes it, and re-runs the full test suite.</p>
+    <p class="subtitle">Paste a public GitHub repository URL and your LLM API key (BYOK). The agent proves a real bug with a failing test, fixes it, and re-runs the full test suite.</p>
 
     <form id="run-form">
       <div class="input-row">
         <input id="repo-url" type="url" placeholder="https://github.com/owner/repo" required />
         <button id="run-btn" type="submit">Run agent</button>
       </div>
+
+      <div class="byok-row">
+        <select id="llm-provider" aria-label="LLM Provider">
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="gemini">Google Gemini</option>
+        </select>
+        <input id="llm-model" type="text" placeholder="Model (e.g. gpt-4o-mini)" aria-label="LLM Model" />
+        <input id="llm-api-key" type="password" placeholder="Your LLM API key (BYOK — kept in memory only)" aria-label="LLM API Key" autocomplete="off" />
+      </div>
+
+      <div id="base-url-row" class="input-row hidden">
+        <input id="llm-base-url" type="url" placeholder="Optional OpenAI-compatible Base URL (e.g. https://openrouter.ai/api/v1)" aria-label="LLM Base URL" />
+      </div>
+
+      <div class="byok-hint">
+        <span>Your key is used in memory for this run only—never saved to disk or passed into containers.</span>
+        <button type="button" id="toggle-base-url" class="link-btn">Custom Base URL</button>
+      </div>
+
       <div id="access-row" class="input-row hidden">
         <input id="access-code" type="password" placeholder="Access code required by server" />
       </div>
@@ -310,8 +373,20 @@
   </div>
 
   <script>
+    const DEFAULT_MODELS = {
+      openai: "gpt-4o-mini",
+      anthropic: "claude-3-5-sonnet-latest",
+      gemini: "gemini-2.5-flash",
+    };
+
     const form = document.getElementById("run-form");
     const repoInput = document.getElementById("repo-url");
+    const providerSelect = document.getElementById("llm-provider");
+    const modelInput = document.getElementById("llm-model");
+    const apiKeyInput = document.getElementById("llm-api-key");
+    const baseUrlRow = document.getElementById("base-url-row");
+    const baseUrlInput = document.getElementById("llm-base-url");
+    const toggleBaseUrlBtn = document.getElementById("toggle-base-url");
     const accessRow = document.getElementById("access-row");
     const accessInput = document.getElementById("access-code");
     const runBtn = document.getElementById("run-btn");
@@ -323,7 +398,31 @@
     const supportBadgeSlot = document.getElementById("support-badge-slot");
 
     let activeSource = null;
-    let currentRunId = null;
+
+    function updateModelPlaceholder() {
+      const def = DEFAULT_MODELS[providerSelect.value] || "gpt-4o-mini";
+      modelInput.placeholder = `Model (default: ${def})`;
+    }
+
+    providerSelect.addEventListener("change", updateModelPlaceholder);
+    updateModelPlaceholder();
+
+    toggleBaseUrlBtn.addEventListener("click", () => {
+      baseUrlRow.classList.toggle("hidden");
+    });
+
+    (async function checkHealth() {
+      try {
+        const resp = await fetch("/healthz");
+        const data = await resp.json();
+        if (data.server_llm_configured) {
+          apiKeyInput.placeholder = "Your API key (optional — server key is configured)";
+        }
+        if (resp.status === 503 && data.docker === false && data.sandbox_mode === "docker") {
+          setStatus(`Warning: ${data.docker_detail || "Docker sandbox is not running."}`, true);
+        }
+      } catch (_) {}
+    })();
 
     function setStatus(msg, isError = false) {
       statusBar.textContent = msg;
@@ -481,7 +580,6 @@
       if (activeSource) {
         activeSource.close();
       }
-      currentRunId = runId;
       runIdLabel.textContent = `Run: ${runId}`;
       const es = new EventSource(url);
       activeSource = es;
@@ -547,11 +645,25 @@
         headers["X-Access-Code"] = accessInput.value.trim();
       }
 
+      const payload = {
+        repo_url: repoUrl,
+        llm_provider: providerSelect.value,
+      };
+      if (modelInput.value.trim()) {
+        payload.llm_model = modelInput.value.trim();
+      }
+      if (apiKeyInput.value.trim()) {
+        payload.llm_api_key = apiKeyInput.value.trim();
+      }
+      if (baseUrlInput.value.trim()) {
+        payload.llm_base_url = baseUrlInput.value.trim();
+      }
+
       try {
         const resp = await fetch("/api/runs", {
           method: "POST",
           headers,
-          body: JSON.stringify({ repo_url: repoUrl }),
+          body: JSON.stringify(payload),
         });
 
         if (!resp.ok) {

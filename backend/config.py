@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -14,6 +14,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 RUNS_DIR = BASE_DIR / "runs"
 PROFILES_DIR = Path(__file__).resolve().parent / "profiles"
 FRONTEND_DIR = BASE_DIR / "frontend"
+
+SUPPORTED_PROVIDERS = {"openai", "anthropic", "gemini", "mock"}
+DEFAULT_MODELS = {
+    "openai": "gpt-4o-mini",
+    "anthropic": "claude-3-5-sonnet-latest",
+    "gemini": "gemini-2.5-flash",
+    "mock": "mock",
+}
 
 
 @dataclass(frozen=True)
@@ -65,4 +73,46 @@ def get_settings() -> Settings:
         max_output_chars=int(os.getenv("MAX_OUTPUT_CHARS", "4000")),
         access_code=os.getenv("ACCESS_CODE", ""),
         rate_limit_per_hour=int(os.getenv("RATE_LIMIT_PER_HOUR", "5")),
+    )
+
+
+def with_llm_overrides(
+    base: Settings,
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+) -> Settings:
+    """Return a per-run Settings copy with BYOK overrides applied in memory."""
+    chosen_provider = (provider or "").strip().lower() or base.llm_provider
+    if chosen_provider not in SUPPORTED_PROVIDERS:
+        raise ValueError(
+            f"Unsupported LLM provider {chosen_provider!r}. Choose one of: openai, anthropic, gemini."
+        )
+
+    cleaned_model = (model or "").strip()
+    if cleaned_model:
+        chosen_model = cleaned_model
+    elif chosen_provider != base.llm_provider:
+        chosen_model = DEFAULT_MODELS[chosen_provider]
+    else:
+        chosen_model = base.llm_model or DEFAULT_MODELS[chosen_provider]
+
+    cleaned_key = (api_key or "").strip()
+    chosen_key = cleaned_key if cleaned_key else base.llm_api_key
+
+    if base_url is not None and base_url.strip():
+        chosen_base_url = base_url.strip()
+    elif chosen_provider == "openai":
+        chosen_base_url = base.llm_base_url
+    else:
+        chosen_base_url = ""
+
+    return replace(
+        base,
+        llm_provider=chosen_provider,
+        llm_model=chosen_model,
+        llm_api_key=chosen_key,
+        llm_base_url=chosen_base_url,
     )

@@ -41,16 +41,27 @@ FastAPI (backend/app.py)
 
 ---
 
+## Bring Your Own Key (BYOK)
+
+Judges and users do **not** need a server-side `.env` API key to run the agent:
+
+- **Web UI**: Select your provider (`OpenAI`, `Anthropic`, or `Google Gemini`), optional model/base URL, and paste your own API key directly into the form.
+- **API (`POST /api/runs`)**: Pass `llm_provider`, `llm_model`, `llm_api_key`, and optional `llm_base_url` in the request JSON.
+- **CLI**: Pass `--provider`, `--model`, `--api-key`, and `--base-url` flags.
+- **Key isolation**: Supplied keys stay strictly in memory for that single run—never persisted to `.env`, `events.jsonl`, `result.json`, or passed into Docker sandbox containers. If a server-side `LLM_API_KEY` is configured in `.env`, the UI/API key field becomes optional.
+
+---
+
 ## API Endpoints
 
 | Method & Path | Description |
 | --- | --- |
-| `GET /` | Single-page live log and result UI (`?replay={run_id}` supported) |
-| `POST /api/runs` | Start a run (`{"repo_url": "https://github.com/owner/repo"}`); returns `202` with `run_id` |
+| `GET /` | Single-page live log, BYOK selector, and result UI (`?replay={run_id}` supported) |
+| `POST /api/runs` | Start a run (`{"repo_url": "https://github.com/owner/repo", "llm_provider": "openai", "llm_api_key": "..."}`); returns `202` with `run_id` |
 | `GET /api/runs/{id}/events` | Server-Sent Events (SSE) stream of plain-English progress and check events |
 | `GET /api/runs/{id}` | Current run status, event list, and final `RunResult` JSON |
 | `GET /api/replay/{id}` | SSE replay of a stored `runs/{id}/events.jsonl` log |
-| `GET /healthz` | Docker daemon and LLM configuration health check |
+| `GET /healthz` | Docker daemon, BYOK support, and server LLM configuration health check |
 
 ---
 
@@ -70,14 +81,14 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Configure Environment Variables
+### 3. Optional Server Defaults (`.env`)
 
-Copy [.env.example](.env.example) to `.env` and set your LLM provider credentials:
+For a pure **BYOK** deployment, no `.env` is required (the default is `SANDBOX_MODE=docker`). If you want default server credentials or local mode, copy [.env.example](.env.example) to `.env`:
 
 ```env
 LLM_PROVIDER=openai              # openai, anthropic, gemini, or mock
 LLM_MODEL=gpt-4o-mini
-LLM_API_KEY=your-api-key-here
+LLM_API_KEY=                     # optional when using BYOK in the UI
 SANDBOX_MODE=docker              # docker (default) or local
 ```
 
@@ -91,12 +102,12 @@ Optional controls: `LLM_BASE_URL`, `ACCESS_CODE`, `MAX_HYPOTHESES`, `MAX_PATCH_A
 uvicorn backend.app:app --host 0.0.0.0 --port 8000
 ```
 
-Open `http://localhost:8000` in your browser and paste a public GitHub repository URL.
+Open `http://localhost:8000` in your browser, paste a public GitHub repository URL, choose your provider, and enter your API key.
 
 **CLI:**
 
 ```bash
-python -m backend.orchestrator https://github.com/owner/repo
+python -m backend.orchestrator https://github.com/owner/repo --provider openai --api-key sk-...
 ```
 
 **Batch Evaluation:**
