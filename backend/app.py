@@ -132,6 +132,8 @@ async def healthz() -> JSONResponse:
             "docker_detail": docker_detail,
             "byok": True,
             "server_llm_configured": llm_ok,
+            "server_llm_provider": settings.llm_provider if llm_ok else None,
+            "server_llm_model": settings.llm_model if llm_ok else None,
         },
     )
 

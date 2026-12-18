@@ -103,7 +103,8 @@ def test_api_routes_validation_and_replay(monkeypatch, tmp_path):
 
     # BYOK: missing both server key and request key returns 400
     monkeypatch.setenv("SANDBOX_MODE", "local")
-    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_API_KEY", "")
     r_nokey = client.post("/api/runs", json={"repo_url": "https://github.com/octocat/Hello-World"})
     assert r_nokey.status_code == 400
     assert "API key" in r_nokey.json()["detail"]

@@ -416,6 +416,14 @@
         const resp = await fetch("/healthz");
         const data = await resp.json();
         if (data.server_llm_configured) {
+          if (data.server_llm_provider && DEFAULT_MODELS[data.server_llm_provider]) {
+            providerSelect.value = data.server_llm_provider;
+          }
+          if (data.server_llm_model) {
+            modelInput.placeholder = `Model (server default: ${data.server_llm_model})`;
+          } else {
+            updateModelPlaceholder();
+          }
           apiKeyInput.placeholder = "Your API key (optional — server key is configured)";
         }
         if (resp.status === 503 && data.docker === false && data.sandbox_mode === "docker") {
