@@ -1,0 +1,17 @@
+name: java
+display_name: Java (Maven + JUnit)
+detect:
+  - pom.xml
+setup:
+  - mvn -B -DskipTests -Dmaven.repo.local=.m2 package test-compile
+test_all: mvn -B -o -Dmaven.repo.local=.m2 test
+test_one: mvn -B -o -Dmaven.repo.local=.m2 test -Dtest={test_class}
+report: target/surefire-reports/*.xml
+test_dir_hint: src/test/java
+test_file_pattern: "*Test.java"
+source_extensions:
+  - ".java"
+ignore_dirs:
+  - target
+  - .m2
+  - .git

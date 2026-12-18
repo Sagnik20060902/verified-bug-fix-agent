@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verified Bug-Fix Agent</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2e;
+      --panel-2: #0f1628;
+      --border: #253252;
+      --text: #e6ecf8;
+      --muted: #93a4c7;
+      --accent: #4f8cff;
+      --accent-hover: #3a78ee;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 32px 16px 64px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    input[type="url"], input[type="password"] {
+      flex: 1;
+      padding: 12px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    input[type="url"]:focus, input[type="password"]:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      padding: 12px 20px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #1a2542;
+    }
+
+    .status-bar {
+      min-height: 24px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-bar.error {
+      color: #fca5a5;
+      background: var(--red-bg);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+
+    .panel-header {
+      padding: 10px 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #log-list {
+      padding: 12px 14px;
+      max-height: 320px;
+      overflow-y: auto;
+      font-size: 13px;
+    }
+
+    .log-empty {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .log-item {
+      display: flex;
+      gap: 10px;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(37, 50, 82, 0.45);
+      align-items: baseline;
+    }
+
+    .log-item:last-child { border-bottom: none; }
+
+    .log-phase {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #1b2642;
+      color: #9dc0ff;
+      flex-shrink: 0;
+      text-transform: uppercase;
+    }
+
+    .log-item.check-pass .log-phase { background: var(--green-bg); color: #86efac; }
+    .log-item.check-fail .log-phase { background: var(--amber-bg); color: #fcd34d; }
+
+    .log-msg {
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .result-body {
+      padding: 16px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge-verified { background: var(--green-bg); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .badge-none { background: var(--amber-bg); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-error { background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-info { background: #1b2642; color: #b7ccff; border: 1px solid var(--border); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .meta-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .meta-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .meta-value {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .section-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 16px 0 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    pre {
+      margin: 0;
+      padding: 12px;
+      background: #070b16;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    .diff-line { display: block; white-space: pre; }
+    .diff-add { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+    .diff-del { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+    .diff-hunk { color: #7dd3fc; }
+
+    .stats-row {
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Verified Bug-Fix Agent</h1>
+    <p class="subtitle">Paste a public GitHub repository URL. The agent proves a real bug with a failing test, fixes it, and re-runs the full test suite.</p>
+
+    <form id="run-form">
+      <div class="input-row">
+        <input id="repo-url" type="url" placeholder="https://github.com/owner/repo" required />
+        <button id="run-btn" type="submit">Run agent</button>
+      </div>
+      <div id="access-row" class="input-row hidden">
+        <input id="access-code" type="password" placeholder="Access code required by server" />
+      </div>
+    </form>
+
+    <div id="status-bar" class="status-bar">Ready.</div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span>Live Log</span>
+        <span id="run-id-label"></span>
+      </div>
+      <div id="log-list">
+        <div class="log-empty">Waiting to start...</div>
+      </div>
+    </div>
+
+    <div id="result-card" class="panel hidden">
+      <div class="panel-header">
+        <span>Result</span>
+        <span id="support-badge-slot"></span>
+      </div>
+      <div id="result-body" class="result-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("run-form");
+    const repoInput = document.getElementById("repo-url");
+    const accessRow = document.getElementById("access-row");
+    const accessInput = document.getElementById("access-code");
+    const runBtn = document.getElementById("run-btn");
+    const statusBar = document.getElementById("status-bar");
+    const runIdLabel = document.getElementById("run-id-label");
+    const logList = document.getElementById("log-list");
+    const resultCard = document.getElementById("result-card");
+    const resultBody = document.getElementById("result-body");
+    const supportBadgeSlot = document.getElementById("support-badge-slot");
+
+    let activeSource = null;
+    let currentRunId = null;
+
+    function setStatus(msg, isError = false) {
+      statusBar.textContent = msg;
+      statusBar.className = isError ? "status-bar error" : "status-bar";
+    }
+
+    function clearLogs() {
+      logList.innerHTML = "";
+    }
+
+    function appendLog(ev) {
+      if (logList.querySelector(".log-empty")) {
+        logList.innerHTML = "";
+      }
+      const row = document.createElement("div");
+      row.className = "log-item";
+      if (ev.type === "check" && ev.data) {
+        row.classList.add(ev.data.passed ? "check-pass" : "check-fail");
+      }
+
+      const badge = document.createElement("span");
+      badge.className = "log-phase";
+      badge.textContent = ev.phase || ev.type || "step";
+
+      const msg = document.createElement("span");
+      msg.className = "log-msg";
+      msg.textContent = ev.message || "";
+
+      row.appendChild(badge);
+      row.appendChild(msg);
+      logList.appendChild(row);
+      logList.scrollTop = logList.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderColoredDiff(diffText) {
+      const lines = (diffText || "").split("\n");
+      return lines.map((line) => {
+        let cls = "diff-line";
+        if (line.startsWith("+") && !line.startsWith("+++")) cls += " diff-add";
+        else if (line.startsWith("-") && !line.startsWith("---")) cls += " diff-del";
+        else if (line.startsWith("@@")) cls += " diff-hunk";
+        return `<span class="${cls}">${escapeHtml(line)}</span>`;
+      }).join("");
+    }
+
+    function renderResult(res) {
+      resultCard.classList.remove("hidden");
+      supportBadgeSlot.innerHTML = "";
+
+      if (res.support_level === "best_effort") {
+        supportBadgeSlot.innerHTML = `<span class="badge badge-info">Best effort</span>`;
+      } else if (res.support_level === "verified") {
+        supportBadgeSlot.innerHTML = `<span class="badge badge-info">Verified language</span>`;
+      }
+
+      let badgeClass = "badge-none";
+      let badgeLabel = "No provable bug found";
+      if (res.status === "verified_fix") {
+        badgeClass = "badge-verified";
+        badgeLabel = "Verified fix found";
+      } else if (res.status === "could_not_run") {
+        badgeClass = "badge-error";
+        badgeLabel = "Could not run";
+      }
+
+      const langBadge = res.language
+        ? `<span class="badge badge-info">${escapeHtml(res.language)}</span>`
+        : "";
+
+      let html = `<div class="badges"><span class="badge ${badgeClass}">${badgeLabel}</span>${langBadge}</div>`;
+
+      if (res.status === "verified_fix" && res.bug) {
+        const beforeStr = res.tests_before
+          ? `${res.tests_before.passed}/${res.tests_before.passed + res.tests_before.failed} tests passing`
+          : "N/A";
+        const afterStr = res.tests_after
+          ? `${res.tests_after.passed}/${res.tests_after.passed + res.tests_after.failed} tests passing`
+          : "N/A";
+
+        html += `
+          <div class="meta-grid">
+            <div class="meta-box">
+              <div class="meta-label">Location</div>
+              <div class="meta-value">${escapeHtml(res.bug.file)} :: ${escapeHtml(res.bug.function)}</div>
+            </div>
+            <div class="meta-box">
+              <div class="meta-label">Tests Before &rarr; After</div>
+              <div class="meta-value">${escapeHtml(beforeStr)} &rarr; ${escapeHtml(afterStr)}</div>
+            </div>
+          </div>
+          <p><strong>Bug summary:</strong> ${escapeHtml(res.bug.summary)}</p>
+          <p><strong>Evidence:</strong> ${escapeHtml(res.bug.evidence)}</p>
+        `;
+
+        if (res.test) {
+          html += `
+            <div class="section-title">
+              <span>Failing Test (${escapeHtml(res.test.path)})</span>
+            </div>
+            <pre>${escapeHtml(res.test.code)}</pre>
+          `;
+        }
+
+        if (res.diff !== null && res.diff !== undefined) {
+          html += `
+            <div class="section-title">
+              <span>Verified Patch Diff</span>
+              <button type="button" id="copy-diff-btn" class="btn-secondary">Copy diff</button>
+            </div>
+            <pre id="diff-pre">${renderColoredDiff(res.diff)}</pre>
+          `;
+        }
+      } else {
+        const reason = res.reason || "No provable bug found.";
+        html += `<p>${escapeHtml(reason)}</p>`;
+        if (res.tests_before) {
+          html += `<p><strong>Baseline:</strong> ${res.tests_before.passed}/${res.tests_before.passed + res.tests_before.failed} tests passing</p>`;
+        }
+      }
+
+      if (res.stats) {
+        html += `
+          <div class="stats-row">
+            <span>Duration: ${res.stats.seconds}s</span>
+            <span>LLM calls: ${res.stats.llm_calls}</span>
+            <span>Tokens: ${res.stats.tokens}</span>
+          </div>
+        `;
+      }
+
+      resultBody.innerHTML = html;
+
+      const copyBtn = document.getElementById("copy-diff-btn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(res.diff || "");
+            copyBtn.textContent = "Copied!";
+            setTimeout(() => { copyBtn.textContent = "Copy diff"; }, 1500);
+          } catch {
+            copyBtn.textContent = "Copy failed";
+          }
+        });
+      }
+    }
+
+    function connectEventStream(url, runId, isReplay = false) {
+      if (activeSource) {
+        activeSource.close();
+      }
+      currentRunId = runId;
+      runIdLabel.textContent = `Run: ${runId}`;
+      const es = new EventSource(url);
+      activeSource = es;
+      let finished = false;
+
+      const eventTypes = ["run_started", "phase", "command", "suspects", "hypothesis", "check", "patch", "result"];
+      for (const type of eventTypes) {
+        es.addEventListener(type, (msgEvent) => {
+          const ev = JSON.parse(msgEvent.data);
+          appendLog(ev);
+          if (type === "result") {
+            finished = true;
+            es.close();
+            runBtn.disabled = false;
+            setStatus(isReplay ? "Replay complete." : "Run complete.");
+            renderResult(ev.data);
+          } else {
+            setStatus(ev.message || "Running...");
+          }
+        });
+      }
+
+      es.onerror = async () => {
+        if (finished) return;
+        es.close();
+        if (isReplay) {
+          setStatus("Replay stream ended or could not load.", true);
+          runBtn.disabled = false;
+          return;
+        }
+        setStatus("Connection lost — checking run state...", true);
+        try {
+          const resp = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
+          if (resp.ok) {
+            const data = await resp.json();
+            clearLogs();
+            (data.events || []).forEach(appendLog);
+            if (data.result) {
+              renderResult(data.result);
+              setStatus("Recovered finished run.");
+              runBtn.disabled = false;
+              return;
+            }
+          }
+        } catch (_) {}
+        runBtn.disabled = false;
+      };
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const repoUrl = repoInput.value.trim();
+      if (!repoUrl) return;
+
+      resultCard.classList.add("hidden");
+      resultBody.innerHTML = "";
+      clearLogs();
+      runBtn.disabled = true;
+      setStatus("Starting run...");
+
+      const headers = { "Content-Type": "application/json" };
+      if (accessInput.value.trim()) {
+        headers["X-Access-Code"] = accessInput.value.trim();
+      }
+
+      try {
+        const resp = await fetch("/api/runs", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ repo_url: repoUrl }),
+        });
+
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({ detail: `HTTP ${resp.status}` }));
+          if (resp.status === 401) {
+            accessRow.classList.remove("hidden");
+          }
+          setStatus(err.detail || `Error (${resp.status})`, true);
+          runBtn.disabled = false;
+          return;
+        }
+
+        const data = await resp.json();
+        connectEventStream(`/api/runs/${encodeURIComponent(data.run_id)}/events`, data.run_id, false);
+      } catch (err) {
+        setStatus(`Request failed: ${err.message}`, true);
+        runBtn.disabled = false;
+      }
+    });
+
+    // Support ?replay={run_id} for demo fallback (TRD Section 10)
+    const params = new URLSearchParams(window.location.search);
+    const replayId = params.get("replay");
+    if (replayId) {
+      clearLogs();
+      runBtn.disabled = true;
+      setStatus(`Replaying stored run ${replayId}...`);
+      connectEventStream(`/api/replay/${encodeURIComponent(replayId)}`, replayId, true);
+    }
+  </script>
+</body>
+</html>

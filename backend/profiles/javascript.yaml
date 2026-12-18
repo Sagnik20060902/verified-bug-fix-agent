@@ -1,0 +1,23 @@
+name: javascript
+display_name: JavaScript (Jest)
+detect:
+  - package.json
+setup:
+  - "if [ -f package-lock.json ]; then npm ci; else npm install; fi"
+  - npm install --no-save jest-junit
+test_all: npx jest --ci --reporters=default --reporters=jest-junit
+test_one: npx jest --ci --reporters=default --reporters=jest-junit {test_path}
+report: junit.xml
+test_dir_hint: tests
+test_file_pattern: "*.test.js"
+source_extensions:
+  - ".js"
+  - ".mjs"
+  - ".cjs"
+  - ".ts"
+ignore_dirs:
+  - node_modules
+  - coverage
+  - .git
+  - dist
+  - build

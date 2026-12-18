@@ -1,0 +1,21 @@
+name: cpp
+display_name: C++ (CMake + GTest/Catch2)
+detect:
+  - CMakeLists.txt
+setup:
+  - cmake -S . -B build
+  - cmake --build build -j2
+test_all: cmake --build build -j2 && ctest --test-dir build --output-on-failure --output-junit report.xml
+test_one: cmake --build build -j2 && ctest --test-dir build --output-on-failure --output-junit report.xml
+report: build/report.xml
+test_dir_hint: tests
+test_file_pattern: "test_*.cpp"
+source_extensions:
+  - ".cpp"
+  - ".cc"
+  - ".cxx"
+  - ".hpp"
+  - ".h"
+ignore_dirs:
+  - build
+  - .git

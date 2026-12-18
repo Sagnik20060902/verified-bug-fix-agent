@@ -1,0 +1,28 @@
+name: python
+display_name: Python (pytest)
+detect:
+  - pytest.ini
+  - pyproject.toml
+  - requirements.txt
+  - setup.py
+  - setup.cfg
+setup:
+  - python3 -m venv .venv
+  - "if [ -f requirements.txt ]; then .venv/bin/pip install -r requirements.txt; fi"
+  - ".venv/bin/pip install -e . 2>/dev/null || true"
+  - .venv/bin/pip install pytest
+test_all: .venv/bin/pytest -q --junitxml=report.xml
+test_one: .venv/bin/pytest -q --junitxml=report.xml {test_path}
+report: report.xml
+test_dir_hint: tests
+test_file_pattern: "test_*.py"
+source_extensions:
+  - ".py"
+ignore_dirs:
+  - .venv
+  - venv
+  - __pycache__
+  - .pytest_cache
+  - .git
+  - build
+  - dist
